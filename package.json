@@ -1,0 +1,14 @@
+{
+  "name": "@ranktune/agent-skills",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open-source agent skills for AI crawler access, site understanding, and AI visibility checks.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node test/run.mjs"
+  }
+}
