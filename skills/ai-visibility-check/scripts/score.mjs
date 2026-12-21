@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { promptContainsBrand } from "./prompts.mjs";
 
 const IN_TEXT_MENTION_POINTS = 120;
 const EXTRA_IN_TEXT_MENTION_POINTS = 32;
@@ -27,6 +28,12 @@ const payload = JSON.parse(readFileSync(resultsPath, "utf8"));
 const rows = Array.isArray(payload) ? payload : payload.results;
 if (!Array.isArray(rows)) {
   console.error("results.json must be an array of { prompt, answer, citations } objects.");
+  process.exit(1);
+}
+
+const unbrandedRows = rows.filter((row) => !promptContainsBrand(row.prompt || row.query || "", brand, domain));
+if (!unbrandedRows.length) {
+  console.error("Score unbranded buyer prompts only. Do not include the brand name or domain in the prompt.");
   process.exit(1);
 }
 
@@ -132,7 +139,7 @@ function interpretation(score) {
   return "Needs improvement";
 }
 
-const scored = rows.map((row) => {
+const scored = unbrandedRows.map((row) => {
   const result = scoreAnswer(row.answer, row.citations);
   return {
     prompt: row.prompt || row.query || "",
@@ -163,6 +170,7 @@ Object.keys(providers).forEach((provider) => {
 console.log(JSON.stringify({
   domain,
   brandName: brand,
+  promptType: "unbranded",
   visibilityScore,
   interpretation: interpretation(visibilityScore),
   mentionRate,

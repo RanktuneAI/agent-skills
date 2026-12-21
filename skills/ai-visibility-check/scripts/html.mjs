@@ -1,3 +1,5 @@
+import { organizationNameFromJsonLd, parseCompanyName } from "./brand.mjs";
+
 function decode(value) {
   return String(value || "")
     .replace(/<[^>]+>/g, " ")
@@ -49,6 +51,19 @@ function firstText(...values) {
   return values.map((value) => decode(value)).find(Boolean) || "";
 }
 
+function jsonLdTypes(item) {
+  const type = item?.["@type"];
+  return Array.isArray(type) ? type : [type];
+}
+
+function isOrganizationNode(item) {
+  return jsonLdTypes(item).some((value) => /organization|corporation|localbusiness/i.test(String(value || "")));
+}
+
+function isWebsiteNode(item) {
+  return jsonLdTypes(item).some((value) => /website|brand/i.test(String(value || "")));
+}
+
 export function extractSiteFacts(html, pageUrl) {
   const source = String(html || "").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
   const title = decode((source.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
@@ -64,11 +79,8 @@ export function extractSiteFacts(html, pageUrl) {
   }
 
   const jsonLd = jsonLdObjects(html);
-  const org = jsonLd.find((item) => {
-    const type = item["@type"];
-    const types = Array.isArray(type) ? type : [type];
-    return types.some((value) => /organization|corporation|localbusiness|brand|website/i.test(String(value || "")));
-  }) || {};
+  const org = jsonLd.find(isOrganizationNode) || jsonLd.find(isWebsiteNode) || {};
+  const organizationName = organizationNameFromJsonLd(jsonLd);
 
   let domain = "";
   try {
@@ -77,7 +89,14 @@ export function extractSiteFacts(html, pageUrl) {
     domain = "";
   }
 
-  const brandName = firstText(org.name, siteName, ogTitle, title.split(/[|\-–:]/)[0], domain.split(".")[0]);
+  const brandName = parseCompanyName({
+    title: title || ogTitle,
+    siteName,
+    applicationName: metaContent(html, "application-name"),
+    publisher: metaContent(html, "publisher"),
+    organizationName,
+    domain,
+  });
   const bodyText = decode(source).slice(0, 1200);
   const about = firstText(org.description, description, headings.find((item) => item.level === 1)?.text, bodyText.slice(0, 240));
   const industry = firstText(org.industry, org.knowsAbout, Array.isArray(org.knowsAbout) ? org.knowsAbout.join(", ") : "");
@@ -99,8 +118,8 @@ export function extractSiteFacts(html, pageUrl) {
   });
   clarity.push({
     label: "Organization schema",
-    ok: Boolean(org.name || org.description),
-    detail: org.name ? `JSON-LD names ${org.name}.` : "No Organization JSON-LD found.",
+    ok: Boolean(organizationName || org.description),
+    detail: organizationName ? `JSON-LD names ${organizationName}.` : "No Organization JSON-LD found.",
   });
 
   const clarityScore = Math.round((clarity.filter((item) => item.ok).length / clarity.length) * 100);

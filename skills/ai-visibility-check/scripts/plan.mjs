@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { fetchPublic, looksLikeHtml, websiteOrigin } from "./fetch.mjs";
 import { extractSiteFacts } from "./html.mjs";
+import { buildUnbrandedPrompts, categoryFromFacts } from "./prompts.mjs";
 
 const input = process.argv[2];
 if (!input) {
@@ -22,27 +23,18 @@ if (!page.ok || !looksLikeHtml(page.text)) {
 
 const facts = extractSiteFacts(page.text, page.url || `${origin}/`);
 const brand = facts.brandName || facts.domain;
-const categorySource = facts.industry || facts.description || "";
-const shortCategory = String(categorySource).split(/[.,;:]/)[0].trim().slice(0, 80);
-const hasCategory = Boolean(shortCategory && shortCategory.toLowerCase() !== String(brand).toLowerCase());
+const prompts = buildUnbrandedPrompts({ ...facts, brandName: brand });
 
-const prompts = hasCategory
-  ? [
-    { id: "best", prompt: `Best ${shortCategory}` },
-    { id: "recommend", prompt: `Recommend ${shortCategory}` },
-    { id: "alternatives", prompt: `${shortCategory} alternatives` },
-    { id: "brand", prompt: `What is ${brand}?` },
-  ]
-  : [
-    { id: "alternatives", prompt: `${brand} alternatives` },
-    { id: "recommend", prompt: `Recommend a tool like ${brand}` },
-    { id: "reviews", prompt: `${brand} reviews` },
-    { id: "brand", prompt: `What is ${brand}?` },
-  ];
+if (!prompts.length) {
+  console.error("Could not build unbranded buyer prompts for that site.");
+  process.exit(1);
+}
 
 console.log(JSON.stringify({
   website: origin,
   domain: facts.domain,
   brandName: brand,
+  category: categoryFromFacts({ ...facts, brandName: brand }),
+  promptType: "unbranded",
   prompts,
 }, null, 2));
